@@ -1,0 +1,139 @@
+# Расширение REST Client (humao.rest-client): нажимайте "Send Request" сверху вниз.
+@url = http://localhost:8080
+@json = application/json
+
+### Регистрация author -> 201 + Location (повтор -> 409)
+POST {{url}}/api/auth/register
+Content-Type: {{json}}
+
+{"username": "author", "password": "Password123!", "full_name": "Иванов Иван (автор)"}
+
+### Регистрация boss -> 201 + Location (повтор -> 409)
+POST {{url}}/api/auth/register
+Content-Type: {{json}}
+
+{"username": "boss", "password": "Password123!", "full_name": "Петров Пётр (руководитель)"}
+
+### Регистрация lawyer -> 201 + Location (повтор -> 409)
+POST {{url}}/api/auth/register
+Content-Type: {{json}}
+
+{"username": "lawyer", "password": "Password123!", "full_name": "Сидорова Анна (юрист)"}
+
+### Вход author -> 200 + JWT
+# @name author
+POST {{url}}/api/auth/login
+Content-Type: {{json}}
+
+{"username": "author", "password": "Password123!"}
+
+### Вход boss -> 200 + JWT
+# @name boss
+POST {{url}}/api/auth/login
+Content-Type: {{json}}
+
+{"username": "boss", "password": "Password123!"}
+
+### Вход lawyer -> 200 + JWT
+# @name lawyer
+POST {{url}}/api/auth/login
+Content-Type: {{json}}
+
+{"username": "lawyer", "password": "Password123!"}
+
+### Ошибка: пустой заголовок -> 400
+POST {{url}}/api/documents
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"title": ""}
+
+### Без токена -> 401
+GET {{url}}/api/documents
+
+### Создать черновик -> 201 + Location
+# @name doc
+POST {{url}}/api/documents
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"title": "Приказ об отпуске", "content": "Предоставить отпуск с 01.07"}
+
+### Добавить согласующего №1 (руководитель, id=2) -> 201
+# @name step1
+POST {{url}}/api/documents/{{doc.response.body.id}}/steps
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"approver_id": 2}
+
+### Добавить согласующего №2 (юрист, id=3) -> 201
+# @name step2
+POST {{url}}/api/documents/{{doc.response.body.id}}/steps
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"approver_id": 3}
+
+### Изменить черновик -> 200
+PUT {{url}}/api/documents/{{doc.response.body.id}}
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"title": "Приказ об отпуске (ред. 2)", "content": "Предоставить отпуск с 01.07 по 14.07"}
+
+### Отправить на согласование -> 200, статус in_review
+POST {{url}}/api/documents/{{doc.response.body.id}}/submit
+Authorization: Bearer {{author.response.body.access_token}}
+
+### Ошибка: юрист вне очереди -> 409
+POST {{url}}/api/documents/{{doc.response.body.id}}/steps/{{step2.response.body.id}}/decision
+Authorization: Bearer {{lawyer.response.body.access_token}}
+Content-Type: {{json}}
+
+{"decision": "approved"}
+
+### Руководитель одобряет -> 200, статус in_review
+POST {{url}}/api/documents/{{doc.response.body.id}}/steps/{{step1.response.body.id}}/decision
+Authorization: Bearer {{boss.response.body.access_token}}
+Content-Type: {{json}}
+
+{"decision": "approved", "comment": "Согласовано"}
+
+### Юрист одобряет -> 200, статус approved
+POST {{url}}/api/documents/{{doc.response.body.id}}/steps/{{step2.response.body.id}}/decision
+Authorization: Bearer {{lawyer.response.body.access_token}}
+Content-Type: {{json}}
+
+{"decision": "approved"}
+
+### Документ с маршрутом -> 200
+GET {{url}}/api/documents/{{doc.response.body.id}}
+Authorization: Bearer {{author.response.body.access_token}}
+
+### Список согласованных -> 200
+GET {{url}}/api/documents?status=approved
+Authorization: Bearer {{author.response.body.access_token}}
+
+### Ошибка: несуществующий документ -> 404
+GET {{url}}/api/documents/999999
+Authorization: Bearer {{author.response.body.access_token}}
+
+### Ошибка: изменить согласованный документ -> 409
+PUT {{url}}/api/documents/{{doc.response.body.id}}
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"title": "Поздно"}
+
+### Удаление: создайте новый черновик и удалите его -> 204
+# @name draft
+POST {{url}}/api/documents
+Authorization: Bearer {{author.response.body.access_token}}
+Content-Type: {{json}}
+
+{"title": "Лишний черновик"}
+
+###
+DELETE {{url}}/api/documents/{{draft.response.body.id}}
+Authorization: Bearer {{author.response.body.access_token}}
