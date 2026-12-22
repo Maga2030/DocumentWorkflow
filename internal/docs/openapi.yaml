@@ -1,0 +1,334 @@
+openapi: 3.0.3
+info:
+  title: Document Workflow API
+  description: Электронное согласование документов по маршруту из нескольких согласующих.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/auth/register:
+    post:
+      summary: Регистрация
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+      responses:
+        '201':
+          description: Создан (заголовок Location)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/E400'}
+        '409': {$ref: '#/components/responses/E409'}
+  /api/auth/login:
+    post:
+      summary: Вход, выдаёт JWT
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Токен
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Token'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+  /api/users:
+    get:
+      summary: Список пользователей (для выбора согласующих)
+      tags: [users]
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/User'}}
+        '401': {$ref: '#/components/responses/E401'}
+  /api/users/{id}:
+    get:
+      summary: Пользователь по id
+      tags: [users]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '404': {$ref: '#/components/responses/E404'}
+  /api/documents:
+    get:
+      summary: Документы автора и документы на согласовании у пользователя
+      tags: [documents]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [draft, in_review, approved, rejected]}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Document'}}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+    post:
+      summary: Создать черновик
+      tags: [documents]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentRequest'}
+      responses:
+        '201':
+          description: Создан (заголовок Location)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+  /api/documents/{id}:
+    get:
+      summary: Документ с маршрутом согласования
+      tags: [documents]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '404': {$ref: '#/components/responses/E404'}
+    put:
+      summary: Изменить черновик (только автор)
+      tags: [documents]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentRequest'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+    delete:
+      summary: Удалить черновик (только автор)
+      tags: [documents]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204':
+          description: Удалён
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+  /api/documents/{id}/submit:
+    post:
+      summary: Отправить на согласование (draft -> in_review)
+      tags: [workflow]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+  /api/documents/{id}/steps:
+    get:
+      summary: Маршрут согласования
+      tags: [workflow]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Step'}}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '404': {$ref: '#/components/responses/E404'}
+    post:
+      summary: Добавить согласующего в конец маршрута (только черновик)
+      tags: [workflow]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddStepRequest'}
+      responses:
+        '201':
+          description: Создан (заголовок Location)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Step'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+  /api/documents/{id}/steps/{stepId}:
+    delete:
+      summary: Убрать согласующего (только черновик)
+      tags: [workflow]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: stepId, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204':
+          description: Удалён
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+  /api/documents/{id}/steps/{stepId}/decision:
+    post:
+      summary: Решение согласующего (approved или rejected)
+      tags: [workflow]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: stepId, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DecisionRequest'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '400': {$ref: '#/components/responses/E400'}
+        '401': {$ref: '#/components/responses/E401'}
+        '403': {$ref: '#/components/responses/E403'}
+        '404': {$ref: '#/components/responses/E404'}
+        '409': {$ref: '#/components/responses/E409'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  responses:
+    E400:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    E401:
+      description: Нет или недействителен JWT
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    E403:
+      description: Нет прав на действие
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    E404:
+      description: Не найдено
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    E409:
+      description: Конфликт состояния
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties: {code: {type: string, example: validation_error}, message: {type: string}}
+    RegisterRequest:
+      type: object
+      required: [username, password, full_name]
+      properties: {username: {type: string, example: ivanov}, password: {type: string, example: Password123!}, full_name: {type: string, example: Иванов Иван}}
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties: {username: {type: string}, password: {type: string}}
+    Token:
+      type: object
+      properties: {access_token: {type: string}, token_type: {type: string, example: Bearer}, expires_in: {type: integer, example: 3600}}
+    User:
+      type: object
+      properties: {id: {type: integer}, username: {type: string}, full_name: {type: string}}
+    DocumentRequest:
+      type: object
+      required: [title]
+      properties: {title: {type: string, maxLength: 200}, content: {type: string}}
+    Document:
+      type: object
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        content: {type: string}
+        status: {type: string, enum: [draft, in_review, approved, rejected]}
+        author_id: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        steps: {type: array, items: {$ref: '#/components/schemas/Step'}}
+    AddStepRequest:
+      type: object
+      required: [approver_id]
+      properties: {approver_id: {type: integer}}
+    Step:
+      type: object
+      properties:
+        id: {type: integer}
+        approver_id: {type: integer}
+        order: {type: integer}
+        decision: {type: string, enum: [pending, approved, rejected]}
+        comment: {type: string}
+        decided_at: {type: string, format: date-time}
+    DecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approved, rejected]}
+        comment: {type: string, description: Обязателен при rejected}
